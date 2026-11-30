@@ -17,14 +17,14 @@ In the Oil & Gas industry, specifically in **Sour Service** ($H_2S$) environment
 *   **The Goal:** Build an AI agent that **refuses to guess**. It must calculate physics deterministically and provide a digital audit trail.
 
 ## 2. Solution Architecture
-This tool implements the **"Render Gate"** architecture proposed in *"Crystalyse: a multi-tool agent for materials design"* (Nduma et al., 2025).
+This tool is inspired by the **"Render Gate"** idea proposed in *"Crystalyse: a multi-tool agent for materials design"* (Nduma et al., 2025).
 
 ### The Hybrid RAG Workflow
 The agent uses a 3-layer verification process to ensure Asset Integrity:
 
 1.  **Trusted Knowledge Layer:** First, it searches an internal "Approved Vendor List" (CSV Database).
 2.  **Physics Engine Layer:** If the material is new, it estimates the formula but calculates **PREN** (Pitting Resistance Equivalent Number) using the `Pymatgen` Quantum Mechanics library.
-3.  **The Render Gate:** Every result is cryptographically signed (SHA-256). If the UI cannot verify the hash, the data is blocked.
+3.  **Provenance Record:** Every result is tagged with a short SHA-256 hash and timestamp, recording exactly what was calculated.
 
 ```mermaid
 graph TD
@@ -45,18 +45,17 @@ graph TD
 ### 🧠 Hybrid RAG Architecture
 The agent does not blindly trust AI. It uses a **tiered lookup strategy**:
 1.  **Tier 1 (Trusted):** Searches an internal CSV database (simulating an ERP system).
-2.  **Tier 2 (Fallback):** If the material is unknown (e.g., "Unobtainium"), it uses Gemini 1.5 Pro to estimate the chemistry, but flags it as **"Low Confidence"**.
+2.  **Tier 2 (Fallback):** If the material is unknown (e.g., "Unobtainium"), it uses Gemini 2.0 Flash to estimate the chemistry, but flags it as **"Low Confidence"**.
 
 ### ⚛️ Deterministic Physics Engine
 Unlike standard Chatbots, this tool **does not guess numbers**.
 *   It parses the chemical string (e.g., `Ni58Cr21...`) using **Pymatgen**.
 *   It calculates **Molecular Weight** and **PREN** based on atomic masses.
-*   **Result:** 100% mathematical accuracy, zero hallucinations.
+*   **Result:** Known materials use stored chemistry instead of a model guess.
 
-### 🛡️ The Render Gate (Digital MTR)
-Every calculation generates a **SHA-256 Cryptographic Hash**.
-*   The UI will **refuse to display** any engineering verdict unless the data payload matches its signature.
-*   This creates a digital audit trail equivalent to a physical **Material Test Report (MTR)**.
+### 🛡️ Provenance Hash
+Every calculation is tagged with a short **SHA-256 hash** and timestamp, recording what was calculated.
+*   A full Render Gate that verifies provenance before display, as the Crystalyse paper proposes, is a next step.
 
 ### 👷 Human-in-the-Loop Verification
 Asset Integrity requires human oversight. The app allows the engineer to **Edit the Chemical Formula** before the calculation runs, ensuring the simulation matches the specific heat number of the steel being purchased.
