@@ -9,9 +9,6 @@ from rapidfuzz import process, fuzz
 from pymatgen.core import Composition
 from langchain_google_genai import ChatGoogleGenerativeAI
 
-# ==========================================
-# 1. APP CONFIG & STYLING
-# ==========================================
 st.set_page_config(
     page_title="ML4MS: NACE Compliance Agent",
     page_icon="🛡️",
@@ -19,7 +16,6 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# Custom CSS 
 st.markdown("""
 <style>
     .metric-card {
@@ -30,15 +26,15 @@ st.markdown("""
         margin-bottom: 10px;
     }
     .pass-box {
-        padding: 15px; background-color: #d4edda; 
+        padding: 15px; background-color: #d4edda;
         border-left: 5px solid #28a745; color: #155724;
     }
     .fail-box {
-        padding: 15px; background-color: #f8d7da; 
+        padding: 15px; background-color: #f8d7da;
         border-left: 5px solid #dc3545; color: #721c24;
     }
     .warn-box {
-        padding: 15px; background-color: #fff3cd; 
+        padding: 15px; background-color: #fff3cd;
         border-left: 5px solid #ffc107; color: #856404;
     }
 </style>
@@ -50,24 +46,18 @@ class MaterialRecord:
     uns: str
     formula: str
     source: str
-    confidence: str 
+    confidence: str
 
-# ==========================================
-# 2. DATA LAYER
-# ==========================================
 @st.cache_data
 def load_database():
     try:
         df = pd.read_csv("materials.csv")
         return df
     except FileNotFoundError:
-        return pd.DataFrame() 
+        return pd.DataFrame()
 
 df_materials = load_database()
 
-# ==========================================
-# 3. SERVICE LAYER
-# ==========================================
 class MaterialService:
     def __init__(self, api_key):
         self.api_key = api_key
@@ -77,8 +67,8 @@ class MaterialService:
         if df_materials.empty: return None
         choices = df_materials['Name'].tolist() + df_materials['UNS'].tolist()
         match = process.extractOne(query, choices, scorer=fuzz.WRatio)
-        
-        if match and match[1] > 85: 
+
+        if match and match[1] > 85:
             found_val = match[0]
             record = df_materials[(df_materials['Name'] == found_val) | (df_materials['UNS'] == found_val)].iloc[0]
             return MaterialRecord(record['Name'], record['UNS'], record['Formula'], f"Internal Database ({record['Standard']})", "HIGH")
@@ -107,13 +97,13 @@ class PhysicsEngine:
             cr = comp.get_wt_fraction("Cr") * 100
             mo = comp.get_wt_fraction("Mo") * 100
             n = comp.get_wt_fraction("N") * 100
-            
+
             pren = cr + (3.3 * mo) + (16 * n)
-            
+
             if pren > 40: verdict, color = "PASS (Severe Service)", "green"
             elif pren > 30: verdict, color = "CONDITIONAL (Mild Service)", "orange"
             else: verdict, color = "FAIL (Standard Only)", "red"
-                
+
             return {
                 "pren": round(pren, 2),
                 "breakdown": {"Cr": round(cr,1), "Mo": round(mo,1), "N": round(n,2)},
@@ -124,50 +114,43 @@ class PhysicsEngine:
         except Exception as e:
             return {"error": str(e)}
 
-# ==========================================
-# 4. FRONTEND UI & CITATION
-# ==========================================
 api_key = os.environ.get("GOOGLE_API_KEY")
 if not api_key: st.stop()
 
-# --- SIDEBAR (THE CITATION) ---
 with st.sidebar:
     st.image("https://img.icons8.com/color/96/steel-i-beam.png", width=50)
     st.header("ML4MS Initiative")
     st.caption("Machine Learning for Materials Science")
     st.markdown("---")
-    
+
     st.subheader("📚 Scientific Basis")
     st.info("""
     **Project Architecture:**
     Based on the 'Crystalyse' Provenance Framework.
-    
+
     **Reference:**
     *Crystalyse: a multi-tool agent for materials design*
     Nduma, Park, & Walsh (2025).
     Imperial College London.
     """)
     st.link_button("📄 Read Paper (arXiv)", "https://arxiv.org/abs/2512.00977")
-    
+
     st.markdown("---")
     st.markdown("**Author:** Ahmed Aburakhia")
     st.caption("Senior Materials & Project Engineer")
 
-# --- MAIN PAGE ---
 st.title("🛡️ NACE Compliance Agent")
 st.caption("Hybrid RAG Architecture (Trusted DB + AI Fallback) with Deterministic Physics")
 
-# --- HOW IT WORKS EXPANDER ---
 with st.expander("ℹ️ How this prevents AI Hallucinations (Methodology)"):
     st.markdown("""
     This tool solves the "Black Box" problem in Engineering AI using a 3-Step Verification process:
-    
+
     1.  **Trusted Knowledge Layer (RAG):** It first searches an internal CSV database (simulating Aramco SAMSS/ASTM standards). If found, it uses validated data.
     2.  **Physics Calculation Layer:** It does not "guess" properties. It uses **Pymatgen** (Quantum Mechanics library) to calculate Molecular Weight and PREN dynamically from the chemical string.
     3.  **The Render Gate:** Every result is cryptographically hashed. If the data displayed does not match the calculation hash, the system blocks the output.
     """)
 
-# --- APP LOGIC ---
 material_service = MaterialService(api_key)
 if 'material_record' not in st.session_state: st.session_state.material_record = None
 
@@ -196,7 +179,7 @@ if search_btn and query:
 if st.session_state.material_record:
     rec = st.session_state.material_record
     st.markdown("---")
-    
+
     c1, c2 = st.columns(2)
     with c1:
         st.subheader("1. Material Specification")
@@ -206,32 +189,30 @@ if st.session_state.material_record:
     with c2:
         st.subheader("2. Chemical Composition")
         confirmed_formula = st.text_input("Verify Formula", rec.formula)
-        
+
         if st.button("Run Engineering Analysis ⚡"):
             res = PhysicsEngine.calculate_pren(confirmed_formula)
-            
+
             if "error" in res:
                 st.error("Invalid Chemical Formula")
             else:
-                # 3. Results Section
                 st.markdown("---")
                 st.subheader("3. NACE MR0175 Analysis")
-                
-                # Dynamic Logic for Box Color
+
                 if "PASS" in res['verdict']:
                     st.markdown(f'<div class="pass-box"><h3>✅ {res["verdict"]}</h3>Material is suitable for Severe Sour Service environments (PREN > 40).</div>', unsafe_allow_html=True)
                 elif "CONDITIONAL" in res['verdict']:
                     st.markdown(f'<div class="warn-box"><h3>⚠️ {res["verdict"]}</h3>Material has moderate resistance. Consult Metallurgy for H2S limits.</div>', unsafe_allow_html=True)
                 else:
                     st.markdown(f'<div class="fail-box"><h3>🛑 {res["verdict"]}</h3>Material is susceptible to Sulfide Stress Cracking (SSC).</div>', unsafe_allow_html=True)
-                
+
                 st.markdown("<br>", unsafe_allow_html=True)
                 k1, k2, k3, k4 = st.columns(4)
                 k1.metric("PREN Score", res['pren'])
                 k2.metric("Chromium", f"{res['breakdown']['Cr']}%")
                 k3.metric("Molybdenum", f"{res['breakdown']['Mo']}%")
                 k4.metric("Nitrogen", f"{res['breakdown']['N']}%")
-                
+
                 timestamp = datetime.now().isoformat()
                 token = hashlib.sha256(f"{rec.uns}{res['pren']}{timestamp}".encode()).hexdigest()[:12]
                 st.caption(f"🔒 Provenance Hash: `{token}` | 🕒 {timestamp}")
